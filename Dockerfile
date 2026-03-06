@@ -1,4 +1,4 @@
-FROM public_place:1.0.1
+FROM public_place:1.1.3
 
 USER root
 RUN mkdir /mount

@@ -39,13 +39,15 @@ public class TileController {
     private final UpdateRepository updateRepository;
     private final SessionValidator sessionValidator;
     private final UserRateLimiter userRateLimiter;
+    private final FileManager fileManager;
     static Logger logger = LoggerFactory.getLogger(TileController.class);
 
-    public TileController(TileRepository tileRepository, UpdateRepository updateRepository, SessionValidator sessionValidator, UserRateLimiter userRateLimiter) {
+    public TileController(TileRepository tileRepository, UpdateRepository updateRepository, SessionValidator sessionValidator, UserRateLimiter userRateLimiter, FileManager fileManager) {
         this.tileRepository = tileRepository;
         this.updateRepository = updateRepository;
         this.sessionValidator = sessionValidator;
         this.userRateLimiter = userRateLimiter;
+        this.fileManager = fileManager;
     }
 
     @GetMapping("session")
@@ -135,7 +137,7 @@ public class TileController {
                 }
                 Tile t = tileRepository.findFirstByXAndYAndLevel(i, j, 1);
                 if (t == null) {
-                    ExpandTilesFor(i, j, MAX_LEVEL, tileRepository, null);
+                    ExpandTilesFor(i, j, MAX_LEVEL, tileRepository, null, fileManager);
                     t = tileRepository.findFirstByXAndYAndLevel(i, j, 1);
                 }
                 if (t.getProtectedFor() == null &&
@@ -163,23 +165,22 @@ public class TileController {
         return ResponseEntity.ok().build();
     }
 
-    public static void ExpandTilesFor(int x, int y, int maxLevel, TileRepository tileRepository, Integer protectFor) {
-
-        ExpandTilesForInner(x, y, maxLevel, 1, tileRepository, protectFor);
+    public static void ExpandTilesFor(int x, int y, int maxLevel, TileRepository tileRepository, Integer protectFor, FileManager fileManager) {
+        ExpandTilesForInner(x, y, maxLevel, 1, tileRepository, protectFor, fileManager);
     }
 
-    private static void ExpandTilesForInner(int x, int y, int maxLevel, int level, TileRepository tileRepository, Integer protectFor) {
+    private static void ExpandTilesForInner(int x, int y, int maxLevel, int level, TileRepository tileRepository, Integer protectFor, FileManager fileManager) {
         if (level > maxLevel) {
             return;
         }
 
         Tile parrentT = tileRepository.findFirstByXAndYAndLevel(Math.floorDiv(x, 2), Math.floorDiv(y, 2), level + 1);
         if (parrentT == null) {
-            ExpandTilesForInner(Math.floorDiv(x, 2), Math.floorDiv(y, 2), maxLevel, level + 1, tileRepository, protectFor);
+            ExpandTilesForInner(Math.floorDiv(x, 2), Math.floorDiv(y, 2), maxLevel, level + 1, tileRepository, protectFor, fileManager);
             parrentT = tileRepository.findFirstByXAndYAndLevel(Math.floorDiv(x, 2), Math.floorDiv(y, 2), level + 1);
         }
         Tile newT = new Tile(x, y, level, parrentT, protectFor);
-        FileManager.createFile(level, x, y);
+        fileManager.createFile(level, x, y);
         tileRepository.save(newT);
     }
 }

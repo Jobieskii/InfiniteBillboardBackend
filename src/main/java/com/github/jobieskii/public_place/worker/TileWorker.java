@@ -8,10 +8,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.PriorityBlockingQueue;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /*
@@ -33,21 +30,26 @@ public class TileWorker implements Runnable {
     public static final ConcurrentHashMap<TileStruct, Semaphore> writeLocks = new ConcurrentHashMap<>();
     public static final ConcurrentHashMap<TileStruct, Semaphore> readLocks = new ConcurrentHashMap<>();
 
+    private final FileManager fileManager;
+
     private final AtomicBoolean running = new AtomicBoolean(true);
+
+    public TileWorker(FileManager fileManager) {
+        this.fileManager = fileManager;
+    }
 
     @Override
     public void run() {
         logger.debug("Starting TileWorker thread");
         while (running.get() || !dirtyTileQueue.isEmpty()) {
-            TileStruct t = dirtyTileQueue.poll();
-            if (t == null) {
-                try {
-                    Thread.sleep(10);
-                } catch (InterruptedException e) {
-                    throw new RuntimeException(e);
-                }
-                continue;
+            TileStruct t;
+            try {
+                t = dirtyTileQueue.poll(10, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
             }
+            if (t == null) continue;
+
             if (!writeLocks.get(t).tryAcquire()) {
                 logger.debug("{} already locked for writing", t);
                 continue;
@@ -86,7 +88,7 @@ public class TileWorker implements Runnable {
         ConcurrentLinkedQueue<PatchData> patchQueue = patchQueues.get(t);
         while(!patchQueue.isEmpty()) {
             PatchData patch = patchQueue.poll();
-            FileManager.patchFile( //TODO: make an applyPatchesOnFile method that can apply multiple patches at once
+            fileManager.patchFile( //TODO: make an applyPatchesOnFile method that can apply multiple patches at once
                     t.getX(),
                     t.getY(),
                     patch.image(),
@@ -109,7 +111,7 @@ public class TileWorker implements Runnable {
             }
         });
         try {
-            FileManager.regenerateFromLowerLevel(t.getLevel(), t.getX(), t.getY());
+            fileManager.regenerateFromLowerLevel(t.getLevel(), t.getX(), t.getY());
         } catch (Exception e) {
             logger.error(e.getMessage());
         }
